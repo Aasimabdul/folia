@@ -13,7 +13,6 @@ class RecentDocumentsRepository(context: Context) {
 
     companion object {
         private const val KEY_RECENTS = "key_recent_documents"
-        private const val MAX_RECENTS = 50
     }
 
     fun getRecentDocuments(): List<RecentDocument> {
@@ -36,31 +35,25 @@ class RecentDocumentsRepository(context: Context) {
                     )
                 )
             }
-            list.sortedWith(compareByDescending<RecentDocument> { it.isFavorite }.thenByDescending { it.lastReadTime })
+            // Newest first; duplicates saved by older versions are collapsed here
+            RecentLogic.normalize(list)
         } catch (_: Exception) {
             emptyList()
         }
     }
 
+    /** Records an open: one entry per document, updated in place and moved to the top. */
     fun saveRecentDocument(doc: RecentDocument) {
-        val current = getRecentDocuments().toMutableList()
-        val index = current.indexOfFirst { it.uriString == doc.uriString }
-        if (index != -1) {
-            val existing = current[index]
-            current[index] = doc.copy(
-                isFavorite = existing.isFavorite,
-                lastReadTime = System.currentTimeMillis()
-            )
-        } else {
-            current.add(0, doc)
-        }
-        val trimmed = current.take(MAX_RECENTS)
-        saveList(trimmed)
+        saveList(RecentLogic.upsert(getRecentDocuments(), doc, System.currentTimeMillis()))
     }
+
+    /** The saved entry for this document, whichever equivalent URI it was stored under. */
+    fun findRecent(uriString: String): RecentDocument? =
+        RecentLogic.find(getRecentDocuments(), uriString)
 
     fun updateReadingProgress(uriString: String, page: Int, totalPages: Int) {
         val current = getRecentDocuments().toMutableList()
-        val index = current.indexOfFirst { it.uriString == uriString }
+        val index = current.indexOfFirst { RecentLogic.sameUri(it.uriString, uriString) }
         if (index != -1) {
             val existing = current[index]
             current[index] = existing.copy(
@@ -74,7 +67,7 @@ class RecentDocumentsRepository(context: Context) {
 
     fun toggleFavorite(uriString: String) {
         val current = getRecentDocuments().toMutableList()
-        val index = current.indexOfFirst { it.uriString == uriString }
+        val index = current.indexOfFirst { RecentLogic.sameUri(it.uriString, uriString) }
         if (index != -1) {
             val existing = current[index]
             current[index] = existing.copy(isFavorite = !existing.isFavorite)
@@ -83,7 +76,7 @@ class RecentDocumentsRepository(context: Context) {
     }
 
     fun removeRecentDocument(uriString: String) {
-        val current = getRecentDocuments().filterNot { it.uriString == uriString }
+        val current = getRecentDocuments().filterNot { RecentLogic.sameUri(it.uriString, uriString) }
         saveList(current)
     }
 

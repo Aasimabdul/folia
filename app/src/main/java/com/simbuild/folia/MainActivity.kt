@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -153,14 +154,16 @@ private fun App(
             } catch (_: Exception) {
                 // Not all ContentProviders support persistable URI permissions
             }
-            initialPage = 0
+            // Reopening a document that is already listed continues where the reader left off
+            initialPage = repository.findRecent(picked.toString())?.lastReadPage ?: 0
             currentUri = picked
+            reloadToken++
         }
     }
 
     LaunchedEffect(incoming) {
         if (incoming != null) {
-            val existing = recentDocs.firstOrNull { it.uriString == incoming.uri.toString() }
+            val existing = repository.findRecent(incoming.uri.toString())
             initialPage = existing?.lastReadPage ?: 0
             currentUri = incoming.uri
             reloadToken++
@@ -180,7 +183,18 @@ private fun App(
             }
         } catch (t: Throwable) {
             val msg = t.message ?: "Failed to open document"
-            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+            // A listed document that can no longer be opened (deleted, moved, permission revoked) can be dropped
+            val stale = repository.findRecent(target.toString())
+            coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = if (stale != null) "Remove from Recents" else null
+                )
+                if (stale != null && result == SnackbarResult.ActionPerformed) {
+                    repository.removeRecentDocument(stale.uriString)
+                    recentDocs = repository.getRecentDocuments()
+                }
+            }
             null
         }
 
@@ -261,7 +275,7 @@ private fun App(
                 recentDocuments = recentDocs,
                 onOpenDocument = { picker.launch(arrayOf("*/*")) },
                 onSelectRecent = { uri ->
-                    val existing = recentDocs.firstOrNull { it.uriString == uri.toString() }
+                    val existing = repository.findRecent(uri.toString())
                     initialPage = existing?.lastReadPage ?: 0
                     currentUri = uri
                 },
