@@ -20,6 +20,7 @@ import com.simbuild.folia.annotations.PageInkLayer
 import kotlinx.coroutines.delay
 import android.os.Build
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityManager
 import android.view.WindowManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -97,7 +98,12 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +121,8 @@ import com.simbuild.folia.ui.theme.ReadingThemeMode
 import com.simbuild.folia.ui.theme.SepiaReadingBg
 import com.simbuild.folia.ui.theme.getFormatBadgeColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -296,6 +304,36 @@ fun ReaderScreen(
             derivedStateOf { (listState.firstVisibleItemIndex).coerceIn(0, (pageCount - 1).coerceAtLeast(0)) }
         }
 
+        // Overlay auto-hide: bars fade after a short idle period and come back on touch or page change.
+        // Never hides while the user is working in a menu, dialog, search or sketch mode, or when a
+        // touch-exploration screen reader is active (hidden controls would be unreachable for it).
+        val screenReaderActive = remember(context) {
+            context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        }
+        val overlayBusy = isSearchActive || showMoreMenu || showInfoDialog || showTocDialog ||
+            showClearConfirm || infoMessage != null || exportState != null || annotateMode || screenReaderActive
+        // Touches are signalled through a channel (not state) so dragging never triggers recomposition
+        val touches = remember { Channel<Unit>(Channel.CONFLATED) }
+        var pageCounterVisible by remember { mutableStateOf(false) }
+
+        LaunchedEffect(isControlsVisible, overlayBusy, currentPage) {
+            if (isControlsVisible && !overlayBusy) {
+                touches.tryReceive() // forget touches from before this idle period started
+                // Each touch restarts the idle period; hide once it passes without any
+                while (withTimeoutOrNull(ReaderOverlayTiming.CONTROLS_IDLE_MS) { touches.receive() } != null) { /* touched: wait again */ }
+                isControlsVisible = false
+            }
+        }
+        LaunchedEffect(isControlsVisible, currentPage) {
+            if (!isControlsVisible) {
+                pageCounterVisible = true
+                delay(ReaderOverlayTiming.COUNTER_IDLE_MS)
+                pageCounterVisible = false
+            } else {
+                pageCounterVisible = false
+            }
+        }
+
         LaunchedEffect(listState, pageCount) {
             snapshotFlow { listState.firstVisibleItemIndex }
                 .distinctUntilChanged()
@@ -328,6 +366,15 @@ fun ReaderScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(Unit) {
+                    // Observe (never consume) every touch so the idle timer restarts while the user interacts
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            touches.trySend(Unit)
+                        }
+                    }
+                }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         scale = (scale * zoom).coerceIn(1f, 4f)
@@ -637,7 +684,7 @@ fun ReaderScreen(
 
         // Small page counter that stays visible while the bars are hidden
         AnimatedVisibility(
-            visible = !isControlsVisible && !annotateMode && pageCount > 0,
+            visible = !isControlsVisible && pageCounterVisible && !annotateMode && pageCount > 0,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -648,6 +695,10 @@ fun ReaderScreen(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(bottom = 12.dp)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "Page ${currentPage + 1} of $pageCount"
+                    }
             ) {
                 Text(
                     text = "${currentPage + 1} / $pageCount",
@@ -1060,4 +1111,10 @@ private fun ImmersiveSystemBars() {
             }
         }
     }
+}
+
+/** Idle times (milliseconds) before the reader overlays fade away. */
+internal object ReaderOverlayTiming {
+    const val CONTROLS_IDLE_MS = 3000L
+    const val COUNTER_IDLE_MS = 2000L
 }
