@@ -2,7 +2,7 @@ name: Folia Android CI and Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
     tags: ["v*"]
   pull_request:
     branches: [main]

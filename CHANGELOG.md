@@ -3,6 +3,18 @@
 All notable changes to Folia are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Recent files**: opening the same document again (through the picker, "Open with", the library or a share) no longer adds a second
+  entry. Documents are identified by a canonical id (storage document id / normalised path, ignoring URI encoding, case and query
+  strings), the existing entry is updated in place and moved to the top, its favourite flag and reading position are kept, and
+  duplicates saved by older versions are merged. When a listed file can no longer be opened, the error offers "Remove from Recents".
+  The Recent list is now strictly newest-first.
+- **Reader overlay**: the top/bottom bars hide after 3 seconds without touch and return on tap or page change; the small page counter
+  now fades after 2 seconds instead of staying on the page. The bars stay put while a menu, dialog, search or sketch mode is open and
+  when a screen reader (TalkBack) is active.
+
 ## [1.0.0] - 2026-11-19
 
 First stable release.
