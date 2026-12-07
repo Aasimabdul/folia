@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -201,8 +202,11 @@ private fun App(
         isLoading = false
     }
 
+    // Keep the latest engine visible to the disposal callback. A Unit-keyed effect
+    // otherwise captures the initial null value and can leak the native document engine.
+    val engineOnDispose = rememberUpdatedState(engine)
     DisposableEffect(Unit) {
-        onDispose { engine?.close() }
+        onDispose { engineOnDispose.value?.close() }
     }
 
     val currentEngine = engine
