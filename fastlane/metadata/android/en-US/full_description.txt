@@ -1,0 +1,13 @@
+Folia is a privacy-first document reader for Android. Open and read PDFs, ebooks, office documents, spreadsheets, presentations, code, images, and archives from one lightweight app.
+
+Features:
+- Works offline and requests no Internet permission
+- No ads or tracking
+- PDF page navigation, search, and table of contents
+- Reading themes and adjustable text size for reflowable documents
+- PDF and image annotation tools
+- Local file library, favourites, and recent reading progress
+- Safe handling of archives and document content
+- Honest format support labels when a format is only partially supported
+
+Documents stay on your device. Folia does not upload document contents.
