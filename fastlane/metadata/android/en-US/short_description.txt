@@ -1,0 +1,1 @@
+Private, offline document reader for PDFs, ebooks, office files, code and more
