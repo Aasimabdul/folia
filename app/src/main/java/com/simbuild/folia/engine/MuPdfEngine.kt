@@ -41,10 +41,15 @@ class MuPdfEngine private constructor(
     }
 
     override fun render(index: Int, widthPx: Int): Bitmap = synchronized(lock) {
+        require(widthPx in 1..MAX_RENDER_WIDTH_PX) {
+            "Page width must be between 1 and $MAX_RENDER_WIDTH_PX pixels."
+        }
         val page = doc.loadPage(index)
         try {
             val b = page.bounds
-            val scale = widthPx / (b.x1 - b.x0)
+            val pageWidth = b.x1 - b.x0
+            require(pageWidth.isFinite() && pageWidth > 0f) { "Document page has invalid dimensions." }
+            val scale = widthPx / pageWidth
             AndroidDrawDevice.drawPage(page, Matrix(scale))
         } finally {
             page.destroy()
@@ -53,6 +58,9 @@ class MuPdfEngine private constructor(
 
     override fun relayout(widthPt: Float, heightPt: Float, fontSizePt: Float) {
         if (!isReflowable) return
+        require(widthPt.isFinite() && widthPt > 0f) { "Layout width must be positive." }
+        require(heightPt.isFinite() && heightPt > 0f) { "Layout height must be positive." }
+        require(fontSizePt.isFinite() && fontSizePt > 0f) { "Font size must be positive." }
         synchronized(lock) {
             doc.layout(widthPt, heightPt, fontSizePt)
             pageCount = doc.countPages()
@@ -63,9 +71,7 @@ class MuPdfEngine private constructor(
         try {
             val page = doc.loadPage(index)
             try {
-                // asText() returns the actual page text. Previously this method returned
-                // the page bounds string, which made copy/accessibility callers receive
-                // coordinates instead of document content.
+                // asText() returns actual page text. Previously this returned page coordinates.
                 page.toStructuredText()?.asText()?.takeIf { it.isNotBlank() }
             } finally {
                 page.destroy()
@@ -100,19 +106,23 @@ class MuPdfEngine private constructor(
     }
 
     override fun search(query: String): List<SearchResult> = synchronized(lock) {
-        if (query.isBlank()) return emptyList()
+        val needle = query.trim().take(MAX_SEARCH_QUERY_LENGTH)
+        if (needle.isBlank()) return emptyList()
+
         val results = mutableListOf<SearchResult>()
         val total = pageCount
         for (i in 0 until total) {
             try {
                 val page = doc.loadPage(i)
                 try {
-                    val matches = page.search(query)
+                    val matches = page.search(needle)
                     if (matches != null && matches.isNotEmpty()) {
+                        val text = page.toStructuredText()?.asText().orEmpty()
                         results.add(
                             SearchResult(
                                 page = i,
-                                snippet = "Match on page ${i + 1} (${matches.size} occurrences)",
+                                snippet = createSnippet(text, needle)
+                                    ?: "Match on page ${i + 1} (${matches.size} occurrences)",
                                 matchIndex = results.size
                             )
                         )
@@ -123,6 +133,16 @@ class MuPdfEngine private constructor(
             } catch (_: Exception) {}
         }
         return results
+    }
+
+    private fun createSnippet(text: String, query: String): String? {
+        if (text.isBlank()) return null
+        val matchStart = text.indexOf(query, ignoreCase = true)
+        if (matchStart < 0) return null
+        val start = (matchStart - SNIPPET_CONTEXT_CHARS).coerceAtLeast(0)
+        val end = (matchStart + query.length + SNIPPET_CONTEXT_CHARS).coerceAtMost(text.length)
+        val snippet = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
+        return (if (start > 0) "… " else "") + snippet + (if (end < text.length) " …" else "")
     }
 
     fun authenticatePassword(password: String): Boolean = synchronized(lock) {
@@ -146,6 +166,10 @@ class MuPdfEngine private constructor(
     }
 
     companion object {
+        private const val MAX_RENDER_WIDTH_PX = 4096
+        private const val MAX_SEARCH_QUERY_LENGTH = 256
+        private const val SNIPPET_CONTEXT_CHARS = 48
+
         fun open(
             path: String,
             title: String = "Document",
