@@ -1,146 +1,78 @@
-# Folia 🌿 — Universal Document Reader for Android
+# Folia — Offline Document Reader for Android
 
-A modern, fast, offline, and privacy-first **Universal Document Reading Platform** for Android.  
-**Zero ads. Zero tracking. Zero network permissions required.**
+Folia is an open-source Android document reader built with Kotlin, Jetpack Compose, and MuPDF. It is designed for local reading without ads, analytics, or an app-level internet connection.
 
----
+> **Compatibility note:** Folia handles different formats through different paths. PDF and other MuPDF-readable formats use the native rendering library; many office and text formats are converted into a readable preview. Converted previews may not preserve the original page layout, fonts, charts, or advanced formatting. See [FORMATS.md](FORMATS.md) for the current compatibility notes.
 
-## 📖 Overview
+## Features
 
-**Folia** is engineered to open, parse, render, search, and read the widest practical range of document and file formats in a single unified application. It eliminates the need for separate reader apps, cloud converters, or heavy office suites that compromise privacy and battery life.
+- **Offline by design:** the app does not request Android's `INTERNET` permission. Files are processed on-device.
+- **PDF and document reading:** page navigation, zoom, thumbnails, table of contents when provided by the file, and in-document search where supported by the engine.
+- **Readable previews:** local converters handle a range of text, Office/OpenDocument, spreadsheet, presentation, code, and archive formats. Support varies by extension.
+- **Themes:** app theme can follow System, Light, or Dark; reader page styles include Original, Match app theme, Dark, and Sepia.
+- **Library and recents:** open files through Android's document picker, add folders through the system folder picker, browse/search/sort files, and revisit recent documents.
+- **Annotations:** draw, highlight, erase, undo/redo, and export an annotated copy for supported PDF/image workflows. The original file is not modified.
+- **Plain-text editing:** edit and save supported text/code files, with an unsaved-changes warning.
+- **Resource limits:** documents are copied to private cache with a size limit, converted archives/XML have safety limits, and page bitmaps use a bounded cache.
+- **Open with:** choose Folia from a compatible file manager's Open with menu.
 
-Built with **Kotlin**, **Jetpack Compose (Material 3)**, and **MuPDF (Fitz JNI core)**, Folia maintains an ultra-low memory footprint and runs smoothly on entry-level Android devices with 4 GB of RAM.
+## Format support
 
----
+The app uses multiple strategies, not one universal renderer:
 
-## 📂 Format Capabilities at a Glance
+- **MuPDF rendering:** supported formats handled by the bundled MuPDF engine.
+- **Converted preview:** formats parsed locally and displayed as reflowable content. This is not a pixel-perfect Microsoft Office replacement.
+- **Text extraction / partial preview:** older or proprietary formats may expose only some text or metadata.
+- **Unsupported:** some formats need a dedicated external application and will not render fully in Folia.
 
-Folia adheres to strict capability reporting: every format has an explicit status (**Native Rendering**, **Library Rendering**, **Converted Preview**, **Text Extraction**, **Image Preview**, **Partial Support**, or **Unsupported**).
+Check [FORMATS.md](FORMATS.md) before relying on a specific extension. If a format is important to you, please test it with a representative file and report any failure with the extension, approximate file size, Android version, and steps to reproduce. Do not upload private documents in bug reports.
 
-| Category | Formats Covered | How It Works |
-|---|---|---|
-| **A. Word Processing** | `.docx`, `.doc`, `.docm`, `.odt`, `.rtf`, `.txt`, `.md`, `.rst`, `.tex`, `.wpd` | Parsed offline to responsive styled HTML with typography and font scaling |
-| **B. PDF & Fixed Layout** | `.pdf`, `.xps`, `.oxps`, `.djvu`, `.chm` | High-fidelity MuPDF vector core; TOC outline navigation and in-document search |
-| **C. eBooks & Comics** | `.epub`, `.mobi`, `.azw`, `.azw3`, `.fb2`, `.cbz`, `.cbr` | Reflowable eBook reading with dark/sepia themes; streaming comic page viewer |
-| **D. Spreadsheets** | `.xlsx`, `.xls`, `.xlsm`, `.ods`, `.csv`, `.tsv` | Multi-worksheet tabs, shared strings pool, responsive HTML tables with zebra striping |
-| **E. Presentations** | `.pptx`, `.ppt`, `.ppsx`, `.odp` | Visual slide deck cards with slide numbers, titles, tables, and embedded images |
-| **F. Code & Markup** | `.html`, `.xml`, `.json`, `.yaml`, `.py`, `.java`, `.kt`, `.c`, `.cpp`, `.js`, `.ts`, `.sql`, `.sh`, `.log` | Monospace code viewer with syntax line numbers and keyword styling; safe HTML |
-| **G. Images & Scanned** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.gif`, `.tiff`, `.svg`, `.ico`, `.heic` | Memory-safe downsampled bitmap preview; sanitized SVG vector graphics |
-| **H. Archives** | `.zip`, `.tar`, `.gz`, `.7z`, `.rar` | Safe archive browser; Zip-slip and Zip-bomb protected; tap files to open |
-| **I. Technical & Notes** | `.eml`, `.msg`, `.ics`, `.vcf`, `.odg`, `.dxf`, `.pub`, `.vsd`, `.one` | Email, calendar, and vCard summaries; honest compatibility disclosure for CAD/DTP |
+## Privacy and security
 
-> 📌 **Complete Matrix:** See [`FORMATS.md`](FORMATS.md) for the exhaustive table of all 100+ extensions, MIME types, and technical notes.
+- No app-level internet permission, ads, analytics, or account required.
+- Documents are processed locally and temporary copies are stored in the app's private cache.
+- Active content such as macros is not intended to be executed.
+- Archive and XML parsing use defensive size/entry limits. These protections reduce risk but should not be treated as a guarantee that every malformed file is safe.
 
----
+See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Report security issues privately using the instructions in `SECURITY.md` rather than posting exploit details publicly.
 
-## ✨ Features
+## Install
 
-- **🛡️ 100% Private & Offline**: No `android.permission.INTERNET` requested. Documents never leave your device.
-- **🔒 Active Content Protection**: Macros, scripts, and embedded active content are strictly blocked.
-- **🔍 Find in Document**: In-document text search with match counts and next/previous match navigation.
-- **📑 Table of Contents (TOC)**: Outline drawer to jump instantly between chapters and sections.
-- **🎨 Page styles** (Settings, or the colour dot in the reader): **Original colours** (default, even when the app is dark, with an optional
-  softening of bright white), **Match app theme**, **Always dark pages**, and **Sepia**. The app itself can be Light, Dark or System.
-- **🖼️ Full-screen reading**: system bars are hidden while you read; swipe from an edge to show them briefly.
-- **🧭 Page thumbnails** along the bottom of the reader, tap to jump; previous/next buttons and a page counter.
-- **✍️ Sketch / Annotate** (PDF and images): pen, highlighter, eraser, colours, thickness, undo/redo, stylus-only mode. Sketches autosave beside the app
-  data (the original file is never modified) and can be exported with **Save annotated copy** as a new PDF.
-- **📝 Text editor** for TXT, Markdown, code and other plain-text files: undo/redo, unsaved-changes guard, overwrite confirmation, Save as, and
-  read-back verification. Other formats (DOCX, PDF, EPUB ...) are read-only; Folia says so instead of pretending.
-- **🔤 Reflow & Text Resizing**: Increase or decrease font size (`A-` / `A+`) on reflowable documents (Word, EPUB, MOBI, Markdown, Text).
-- **🔎 Zoom & Pan**: Pinch-to-zoom or double-tap to inspect small text, diagrams, and high-res comic art.
-- **⚡ Ultra-low RAM Footprint**:
-  - **Byte-budgeted LRU cache (`PageCache`)**: Limits bitmap memory to 8–32 MB max regardless of whether a document has 10 or 3,000 pages.
-  - **Per-ABI APK splits**: Ships only native binaries for your phone's architecture (`arm64-v8a` / `armeabi-v7a`).
-- **📚 Library & Recents**:
-  - **File manager**: add folders with Android's folder picker (scoped storage, no broad permissions), browse nested folders with a breadcrumb,
-    search, sort by name/date/size/type, list or grid, and rename, share or delete.
-  - Home keeps recently opened files with reading progress (Page X of Y) and favourites.
+Download the APK for your device architecture from the [GitHub Releases](https://github.com/Aasimabdul/folia/releases) page. The release page is the source of truth for the latest version and its known limitations. Verify the downloaded artifact against `SHA256SUMS.txt` when that file is provided.
 
----
+Folia is currently distributed as a sideloaded Android app; availability on F-Droid or other stores should not be assumed until a listing is published.
 
-## 🏗️ Architecture
-
-```
-app/src/main/java/com/simbuild/folia/
-├── MainActivity.kt                  # Navigation router & SAF OpenDocument intent handler
-├── ReaderScreen.kt                  # Reader UI (search, TOC, thumbnails, zoom, page styles, immersive mode)
-├── annotations/                     # Sketch model (undo/redo), ink layer UI, autosave, PDF copy export
-├── editor/                          # Plain-text editor and its logic
-├── library/                         # SAF file manager (browser, sorting/search logic, screen)
-├── model/
-│   └── RecentDocument.kt            # Document metadata & reading progress model
-├── data/
-│   └── RecentDocumentsRepository.kt    # SharedPreferences persistence (JSON)
-├── engine/
-│   ├── DocEngine.kt                 # Format-agnostic interface & SAF URI streaming
-│   ├── FormatRegistry.kt            # 100+ format registry & magic-byte sniffer
-│   ├── MuPdfEngine.kt               # MuPDF Fitz JNI bindings & page lifecycle management
-│   ├── FormatConverter.kt           # Word (.docx, .doc, .rtf, .odt) to HTML converter
-│   ├── SpreadsheetConverter.kt      # Excel (.xlsx, .xls), ODS, CSV/TSV table converter
-│   ├── PresentationConverter.kt     # PowerPoint (.pptx, .ppt), ODP slide deck converter
-│   ├── StructuredTextConverter.kt   # Code, safe HTML, Email, vCard, Calendar converter
-│   ├── ArchiveConverter.kt          # Safe archive browser (Zip-slip & Zip-bomb safe)
-│   ├── ImageDocEngine.kt            # Memory-safe image decoder & sanitized SVG
-│   ├── UnsupportedDocEngine.kt      # Honest compatibility informer for proprietary DTP/CAD
-│   ├── SafeIo.kt                    # Size limits, zip-bomb guard, hardened XML parser
-│   └── PageCache.kt                 # Byte-budgeted LRU Bitmap cache
-└── ui/
-    ├── home/
-    │   └── HomeScreen.kt            # Library screen, filter chips, search & cards
-    └── theme/
-        ├── Color.kt                 # Format-specific badge colors
-        └── Theme.kt                 # Material 3 light/dark color schemes
-```
-
----
-
-## 🧪 Testing & Test Fixtures
-
-Automated unit tests and fixtures are located in:
-- `app/src/test/java/com/simbuild/folia/FormatRegistryTest.kt`
-- `app/src/test/java/com/simbuild/folia/FormatSnifferTest.kt`
-- `app/src/test/java/com/simbuild/folia/SecurityAndConvertersTest.kt`
-- `app/src/test/java/com/simbuild/folia/FixtureVerificationTest.kt`
-- `app/src/test/resources/fixtures/`: Real sample test fixtures for `.docx`, `.xlsx`, `.pptx`, `.csv`, `.tsv`, `.md`, `.json`, `.xml`, `.kt`, `.eml`, `.vcf`, `.ics`, and `.txt`.
-
-To execute the test suite:
-```bash
-./gradlew testDebugUnitTest
-```
-
----
-
-## 🛠️ Build & Installation
+## Build from source
 
 ### Requirements
-- Android Studio Ladybug / Meerkat or later
-- Android SDK 35 (minSdk 24)
-- JDK 17+
 
-### Steps
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/Aasimabdul/folia.git
-   cd folia
-   ```
-2. Build debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-3. Release APKs with per-ABI optimization will be generated at:
-   `app/build/outputs/apk/release/`
+- Android Studio with Android SDK 35
+- JDK 17 or later
 
----
+```bash
+git clone https://github.com/Aasimabdul/folia.git
+cd folia
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
 
-## 🔐 Security & Privacy
+Debug APK output: `app/build/outputs/apk/debug/`
 
-See [`SECURITY.md`](SECURITY.md) (how files are parsed safely, how to report a vulnerability, signing key notes) and
-[`PRIVACY.md`](PRIVACY.md). Verify downloads with `SHA256SUMS.txt` from the release.
-Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Changes: [`CHANGELOG.md`](CHANGELOG.md) · Third-party licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Release builds use ABI splits. Local release signing depends on the configured keystore; see `app/build.gradle.kts` and `signing/README.md` before distributing your own build.
 
----
+## Contributing and bug reports
 
-## 📄 License
+Issues and pull requests are welcome. For a useful bug report, include:
 
-This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** in accordance with the MuPDF library licensing terms.
+1. Folia version and device / Android version.
+2. File extension and approximate file size (never attach a private or sensitive document).
+3. Exact steps to reproduce and what you expected versus what happened.
+4. A screenshot or a minimal synthetic sample file, if it contains no private information.
+
+Please distinguish a crash, a rendering problem, a missing feature, and a format that is only partially supported. This helps keep the compatibility matrix honest.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+Folia is licensed under **GNU AGPL-3.0**. MuPDF is also AGPL-licensed; review the included notices before redistributing modified builds.
