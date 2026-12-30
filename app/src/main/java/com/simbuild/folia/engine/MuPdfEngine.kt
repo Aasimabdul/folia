@@ -63,14 +63,10 @@ class MuPdfEngine private constructor(
         try {
             val page = doc.loadPage(index)
             try {
-                val st = page.toStructuredText()
-                val sb = StringBuilder()
-                // Iterate blocks in structured text if available
-                st?.let {
-                    // Extract structured text representation
-                    sb.append(page.bounds.toString())
-                }
-                sb.toString().ifEmpty { null }
+                // asText() returns the actual page text. Previously this method returned
+                // the page bounds string, which made copy/accessibility callers receive
+                // coordinates instead of document content.
+                page.toStructuredText()?.asText()?.takeIf { it.isNotBlank() }
             } finally {
                 page.destroy()
             }
