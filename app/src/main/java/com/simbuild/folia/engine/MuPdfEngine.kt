@@ -41,15 +41,14 @@ class MuPdfEngine private constructor(
     }
 
     override fun render(index: Int, widthPx: Int): Bitmap = synchronized(lock) {
-        require(widthPx in 1..MAX_RENDER_WIDTH_PX) {
-            "Page width must be between 1 and $MAX_RENDER_WIDTH_PX pixels."
-        }
+        require(widthPx > 0) { "Page width must be positive." }
+        val safeWidthPx = widthPx.coerceAtMost(MAX_RENDER_WIDTH_PX)
         val page = doc.loadPage(index)
         try {
             val b = page.bounds
             val pageWidth = b.x1 - b.x0
             require(pageWidth.isFinite() && pageWidth > 0f) { "Document page has invalid dimensions." }
-            val scale = widthPx / pageWidth
+            val scale = safeWidthPx / pageWidth
             AndroidDrawDevice.drawPage(page, Matrix(scale))
         } finally {
             page.destroy()
