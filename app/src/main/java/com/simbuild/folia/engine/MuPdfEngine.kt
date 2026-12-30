@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Outline
+import com.artifex.mupdf.fitz.StructuredText
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 
 /**
@@ -41,10 +42,14 @@ class MuPdfEngine private constructor(
     }
 
     override fun render(index: Int, widthPx: Int): Bitmap = synchronized(lock) {
+        require(widthPx > 0) { "Page width must be positive." }
+        val safeWidthPx = widthPx.coerceAtMost(MAX_RENDER_WIDTH_PX)
         val page = doc.loadPage(index)
         try {
             val b = page.bounds
-            val scale = widthPx / (b.x1 - b.x0)
+            val pageWidth = b.x1 - b.x0
+            require(pageWidth.isFinite() && pageWidth > 0f) { "Document page has invalid dimensions." }
+            val scale = safeWidthPx / pageWidth
             AndroidDrawDevice.drawPage(page, Matrix(scale))
         } finally {
             page.destroy()
@@ -53,6 +58,9 @@ class MuPdfEngine private constructor(
 
     override fun relayout(widthPt: Float, heightPt: Float, fontSizePt: Float) {
         if (!isReflowable) return
+        require(widthPt.isFinite() && widthPt > 0f) { "Layout width must be positive." }
+        require(heightPt.isFinite() && heightPt > 0f) { "Layout height must be positive." }
+        require(fontSizePt.isFinite() && fontSizePt > 0f) { "Font size must be positive." }
         synchronized(lock) {
             doc.layout(widthPt, heightPt, fontSizePt)
             pageCount = doc.countPages()
@@ -63,14 +71,7 @@ class MuPdfEngine private constructor(
         try {
             val page = doc.loadPage(index)
             try {
-                val st = page.toStructuredText()
-                val sb = StringBuilder()
-                // Iterate blocks in structured text if available
-                st?.let {
-                    // Extract structured text representation
-                    sb.append(page.bounds.toString())
-                }
-                sb.toString().ifEmpty { null }
+                extractPlainText(page.toStructuredText())
             } finally {
                 page.destroy()
             }
@@ -78,6 +79,33 @@ class MuPdfEngine private constructor(
             null
         }
     }
+
+    /**
+     * Build text from MuPDF's public structured-text block/line/character API.
+     * This is compatible with the pinned MuPDF 1.25.2 artifact, which doesn't
+     * expose StructuredText.asText() in its Java bindings.
+     */
+    private fun extractPlainText(structuredText: StructuredText?): String? {
+        if (structuredText == null) return null
+        return try {
+            buildString {
+                for (block in structuredText.blocksOrEmpty()) {
+                    for (line in block.lines) {
+                        for (character in line.chars) {
+                            appendCodePoint(character.c)
+                        }
+                        append('\n')
+                    }
+                    append('\n')
+                }
+            }.takeIf { it.isNotBlank() }
+        } finally {
+            structuredText.destroy()
+        }
+    }
+
+    private fun StructuredText.blocksOrEmpty(): Array<StructuredText.TextBlock> =
+        getBlocks() ?: emptyArray()
 
     override fun tableOfContents(): List<TocItem> = synchronized(lock) {
         val list = mutableListOf<TocItem>()
@@ -104,19 +132,23 @@ class MuPdfEngine private constructor(
     }
 
     override fun search(query: String): List<SearchResult> = synchronized(lock) {
-        if (query.isBlank()) return emptyList()
+        val needle = query.trim().take(MAX_SEARCH_QUERY_LENGTH)
+        if (needle.isBlank()) return emptyList()
+
         val results = mutableListOf<SearchResult>()
         val total = pageCount
         for (i in 0 until total) {
             try {
                 val page = doc.loadPage(i)
                 try {
-                    val matches = page.search(query)
+                    val matches = page.search(needle)
                     if (matches != null && matches.isNotEmpty()) {
+                        val text = extractPlainText(page.toStructuredText()).orEmpty()
                         results.add(
                             SearchResult(
                                 page = i,
-                                snippet = "Match on page ${i + 1} (${matches.size} occurrences)",
+                                snippet = createSnippet(text, needle)
+                                    ?: "Match on page ${i + 1} (${matches.size} occurrences)",
                                 matchIndex = results.size
                             )
                         )
@@ -127,6 +159,16 @@ class MuPdfEngine private constructor(
             } catch (_: Exception) {}
         }
         return results
+    }
+
+    private fun createSnippet(text: String, query: String): String? {
+        if (text.isBlank()) return null
+        val matchStart = text.indexOf(query, ignoreCase = true)
+        if (matchStart < 0) return null
+        val start = (matchStart - SNIPPET_CONTEXT_CHARS).coerceAtLeast(0)
+        val end = (matchStart + query.length + SNIPPET_CONTEXT_CHARS).coerceAtMost(text.length)
+        val snippet = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
+        return (if (start > 0) "… " else "") + snippet + (if (end < text.length) " …" else "")
     }
 
     fun authenticatePassword(password: String): Boolean = synchronized(lock) {
@@ -150,6 +192,10 @@ class MuPdfEngine private constructor(
     }
 
     companion object {
+        private const val MAX_RENDER_WIDTH_PX = 4096
+        private const val MAX_SEARCH_QUERY_LENGTH = 256
+        private const val SNIPPET_CONTEXT_CHARS = 48
+
         fun open(
             path: String,
             title: String = "Document",
