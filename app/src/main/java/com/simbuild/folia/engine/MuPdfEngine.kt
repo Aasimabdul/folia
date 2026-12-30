@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Outline
+import com.artifex.mupdf.fitz.StructuredText
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 
 /**
@@ -70,8 +71,7 @@ class MuPdfEngine private constructor(
         try {
             val page = doc.loadPage(index)
             try {
-                // asText() returns actual page text. Previously this returned page coordinates.
-                page.toStructuredText()?.asText()?.takeIf { it.isNotBlank() }
+                extractPlainText(page.toStructuredText())
             } finally {
                 page.destroy()
             }
@@ -79,6 +79,33 @@ class MuPdfEngine private constructor(
             null
         }
     }
+
+    /**
+     * Build text from MuPDF's public structured-text block/line/character API.
+     * This is compatible with the pinned MuPDF 1.25.2 artifact, which doesn't
+     * expose StructuredText.asText() in its Java bindings.
+     */
+    private fun extractPlainText(structuredText: StructuredText?): String? {
+        if (structuredText == null) return null
+        return try {
+            buildString {
+                for (block in structuredText.blocksOrEmpty()) {
+                    for (line in block.lines) {
+                        for (character in line.chars) {
+                            appendCodePoint(character.c)
+                        }
+                        append('\n')
+                    }
+                    append('\n')
+                }
+            }.takeIf { it.isNotBlank() }
+        } finally {
+            structuredText.destroy()
+        }
+    }
+
+    private fun StructuredText.blocksOrEmpty(): Array<StructuredText.TextBlock> =
+        getBlocks() ?: emptyArray()
 
     override fun tableOfContents(): List<TocItem> = synchronized(lock) {
         val list = mutableListOf<TocItem>()
@@ -116,7 +143,7 @@ class MuPdfEngine private constructor(
                 try {
                     val matches = page.search(needle)
                     if (matches != null && matches.isNotEmpty()) {
-                        val text = page.toStructuredText()?.asText().orEmpty()
+                        val text = extractPlainText(page.toStructuredText()).orEmpty()
                         results.add(
                             SearchResult(
                                 page = i,
